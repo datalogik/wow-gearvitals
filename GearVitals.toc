@@ -1,0 +1,8 @@
+## Interface: 120001
+## Title: GearVitals
+## Author: datalogik
+## Version: 1.0.0
+## Notes: Displays item level and durability on character equipment slots
+## SavedVariables: GearVitals_Settings
+
+GearVitals.lua
