@@ -1,229 +1,183 @@
--- GearVitals: Display item level and durability on character slots
+-- GearVitals 3.0 - Customizable gear slot overlays with 4x4 grid layout
 
-local GearVitals = {
-    frame = CreateFrame("Frame"),
-    initialized = false
-}
+local addonName, GV = ...
 
--- Character slot frame names (slot 4 is shirt, which we skip)
-local SlotFrames = {
-    "CharacterHeadSlot",
-    "CharacterNeckSlot",
-    "CharacterShoulderSlot",
-    "",  -- Shirt slot (skipped)
-    "CharacterChestSlot",
-    "CharacterWaistSlot",
-    "CharacterLegsSlot",
-    "CharacterFeetSlot",
-    "CharacterWristSlot",
-    "CharacterHandsSlot",
-    "CharacterFinger0Slot",
-    "CharacterFinger1Slot",
-    "CharacterTrinket0Slot",
-    "CharacterTrinket1Slot",
-    "CharacterBackSlot",
-    "CharacterMainHandSlot",
-    "CharacterSecondaryHandSlot",
-}
+local frame = CreateFrame("Frame")
+local initialized = false
+local externalInfoToggleButton = nil
 
--- Initialize font strings for item level and durability
-local function InitializeFontStrings()
-    for slotID = 1, 17 do
-        local slotFrame = SlotFrames[slotID]
+-- Create toggle button for external info display
+local function CreateExternalInfoToggle()
+    if externalInfoToggleButton then return end
 
-        if slotFrame ~= "" then
-            local slot = _G[slotFrame]
+    local btn = CreateFrame("Button", "GearVitalsExternalInfoToggle", CharacterFrame, "UIPanelButtonTemplate")
+    btn:SetSize(120, 22)
+    btn:SetPoint("TOP", CharacterWristSlot, "BOTTOM", 45, -4)
+    btn:SetText("Extra Info: Off")
+    btn:GetFontString():SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
 
-            if slot then
-                -- Create item level font string (bottom)
-                if not _G[slotFrame.."_ItemLevel"] then
-                    local ilvlText = slot:CreateFontString(slotFrame.."_ItemLevel", "OVERLAY")
-                    ilvlText:SetFontObject(GameFontNormalSmall)
-                    ilvlText:SetTextColor(1, 1, 0) -- Yellow
-                    ilvlText:SetPoint("BOTTOM", slot, "BOTTOM", 0, 2)
-                    ilvlText:SetShadowColor(0, 0, 0, 1)
-                    ilvlText:SetShadowOffset(1, -1)
-                end
-
-                -- Create durability font string (top)
-                if not _G[slotFrame.."_Durability"] then
-                    local durText = slot:CreateFontString(slotFrame.."_Durability", "OVERLAY")
-                    durText:SetFontObject(GameFontNormalSmall)
-                    durText:SetPoint("TOP", slot, "TOP", 0, -2)
-                    durText:SetShadowColor(0, 0, 0, 1)
-                    durText:SetShadowOffset(1, -1)
-                end
-            end
+    btn:SetScript("OnClick", function()
+        if not GearVitals_Settings.externalInfo then
+            GearVitals_Settings.externalInfo = GV.DeepCopy(GV.DEFAULTS.externalInfo)
         end
-    end
+        GearVitals_Settings.externalInfo.enabled = not GearVitals_Settings.externalInfo.enabled
+
+        if GearVitals_Settings.externalInfo.enabled then
+            btn:SetText("Extra Info: On")
+        else
+            btn:SetText("Extra Info: Off")
+        end
+
+        GV.UpdateAllSlots()
+
+        -- Also notify settings panel to refresh if it's open
+        if GV.RefreshExternalInfoToggle then
+            GV.RefreshExternalInfoToggle()
+        end
+    end)
+
+    CharacterFrame:HookScript("OnShow", function()
+        if GearVitals_Settings.externalInfo and GearVitals_Settings.externalInfo.enabled then
+            btn:SetText("Extra Info: On")
+        else
+            btn:SetText("Extra Info: Off")
+        end
+    end)
+
+    externalInfoToggleButton = btn
 end
 
--- Get item level for a slot
-local function GetItemLevelForSlot(slotID)
-    local itemLink = GetInventoryItemLink("player", slotID)
+-- Migrate from v1 (simple enabled flag) or v2 (5 position system) to v3 (span-based 4x4 grid)
+local function MigrateSettings()
+    local s = GearVitals_Settings
 
-    if not itemLink then
-        return nil
-    end
-
-    -- Get item level using GetDetailedItemLevelInfo
-    local effectiveLevel, _, baseLevel = GetDetailedItemLevelInfo(itemLink)
-
-    return effectiveLevel or baseLevel
-end
-
--- Get durability percentage for a slot
-local function GetDurabilityForSlot(slotID)
-    local current, maximum = GetInventoryItemDurability(slotID)
-
-    if not current or not maximum or maximum == 0 then
-        return nil
-    end
-
-    local percentage = (current / maximum) * 100
-    return percentage
-end
-
--- Get color based on durability percentage
-local function GetDurabilityColor(percentage)
-    if percentage >= 80 then
-        return 0, 1, 0  -- Green
-    elseif percentage >= 50 then
-        return 1, 1, 0  -- Yellow
-    elseif percentage >= 25 then
-        return 1, 0.5, 0  -- Orange
-    else
-        return 1, 0, 0  -- Red
-    end
-end
-
--- Update all slot displays
-local function UpdateAllSlots()
-    if not CharacterFrame:IsShown() then
+    -- Detect v1 format (only has enabled field)
+    if s and s.enabled ~= nil and not s.mode and not s.fontSize and not s.baseFontSize then
+        local wasEnabled = s.enabled
+        GearVitals_Settings = GV.DeepCopy(GV.DEFAULTS)
+        GearVitals_Settings.enabled = wasEnabled
         return
     end
 
-    for slotID = 1, 17 do
-        local slotFrame = SlotFrames[slotID]
+    -- Detect v2 format (has mode, fontSize, global table with position keys)
+    if s and s.mode and s.fontSize and s.global then
+        -- Check if global has old position keys (topLeft, top, etc)
+        if s.global.topLeft or s.global.top or s.global.topRight or s.global.bottom or s.global.center then
+            -- Migrate v2 -> v3
+            local wasEnabled = s.enabled
+            local oldMode = s.mode
+            local oldFontSize = s.fontSize
 
-        if slotFrame ~= "" then
-            local ilvlText = _G[slotFrame.."_ItemLevel"]
-            local durText = _G[slotFrame.."_Durability"]
+            -- Map old positions to default span cells
+            local positionToCells = {
+                topLeft  = {1},
+                top      = {2, 3},
+                topRight = {4},
+                center   = {6, 7, 10, 11},
+                bottom   = {14, 15},
+            }
 
-            if ilvlText and durText then
-                -- Update item level
-                local itemLevel = GetItemLevelForSlot(slotID)
-                if itemLevel then
-                    ilvlText:SetText(itemLevel)
-                    ilvlText:Show()
-                else
-                    ilvlText:SetText("")
-                    ilvlText:Hide()
+            local newSpans = {}
+            for pos, dataType in pairs(s.global) do
+                if positionToCells[pos] and dataType ~= "none" then
+                    table.insert(newSpans, {
+                        cells = positionToCells[pos],
+                        dataType = dataType
+                    })
                 end
+            end
 
-                -- Update durability
-                local durability = GetDurabilityForSlot(slotID)
-                if durability then
-                    local r, g, b = GetDurabilityColor(durability)
-                    durText:SetTextColor(r, g, b)
-                    durText:SetText(string.format("%.0f%%", durability))
-                    durText:Show()
-                else
-                    durText:SetText("")
-                    durText:Hide()
+            -- Create new v3 settings
+            GearVitals_Settings = GV.DeepCopy(GV.DEFAULTS)
+            GearVitals_Settings.enabled = wasEnabled
+            GearVitals_Settings.mode = oldMode
+            GearVitals_Settings.baseFontSize = oldFontSize
+            GearVitals_Settings.global.spans = newSpans
+
+            -- Migrate per-slot configs if they exist
+            if s.slots then
+                for slotName, slotConfig in pairs(s.slots) do
+                    local slotSpans = {}
+                    for pos, dataType in pairs(slotConfig) do
+                        if positionToCells[pos] and dataType ~= "none" then
+                            table.insert(slotSpans, {
+                                cells = positionToCells[pos],
+                                dataType = dataType
+                            })
+                        end
+                    end
+                    if #slotSpans > 0 then
+                        GearVitals_Settings.slots[slotName] = { spans = slotSpans }
+                    end
                 end
             end
         end
     end
 end
 
--- Hide all displays
-local function HideAllDisplays()
-    for slotID = 1, 17 do
-        local slotFrame = SlotFrames[slotID]
-
-        if slotFrame ~= "" then
-            local ilvlText = _G[slotFrame.."_ItemLevel"]
-            local durText = _G[slotFrame.."_Durability"]
-
-            if ilvlText then
-                ilvlText:Hide()
-            end
-
-            if durText then
-                durText:Hide()
-            end
-        end
-    end
-end
-
--- Event handler
-GearVitals.frame:SetScript("OnEvent", function(self, event, ...)
+frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
-        local addonName = ...
-        if addonName == "GearVitals" then
-            -- Initialize saved variables
+        local name = ...
+        if name == addonName then
             if not GearVitals_Settings then
-                GearVitals_Settings = {
-                    enabled = true
-                }
+                GearVitals_Settings = GV.DeepCopy(GV.DEFAULTS)
             end
-
-            GearVitals.frame:UnregisterEvent("ADDON_LOADED")
+            MigrateSettings()
+            GV.EnsureDefaults(GearVitals_Settings, GV.DEFAULTS)
+            self:UnregisterEvent("ADDON_LOADED")
         end
-    end
 
-    if event == "PLAYER_ENTERING_WORLD" and not GearVitals.initialized then
-        GearVitals.initialized = true
+    elseif event == "PLAYER_ENTERING_WORLD" and not initialized then
+        initialized = true
+        GV.InitOverlays()
+        CreateExternalInfoToggle()
 
-        -- Initialize font strings
-        InitializeFontStrings()
+        self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
 
-        -- Register additional events
-        GearVitals.frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-        GearVitals.frame:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
-
-        -- Hook into character frame show/hide
         CharacterFrame:HookScript("OnShow", function()
-            UpdateAllSlots()
+            GV.UpdateAllSlots()
         end)
-
         CharacterFrame:HookScript("OnHide", function()
-            HideAllDisplays()
+            GV.HideAllOverlays()
         end)
 
-        -- Initial update if character frame is already open
         if CharacterFrame:IsShown() then
-            UpdateAllSlots()
+            GV.UpdateAllSlots()
         end
-    end
 
-    if event == "PLAYER_EQUIPMENT_CHANGED" then
-        -- Small delay to ensure item data is loaded
-        C_Timer.After(0.1, UpdateAllSlots)
-    end
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        C_Timer.After(0.1, GV.UpdateAllSlots)
 
-    if event == "UPDATE_INVENTORY_DURABILITY" then
-        UpdateAllSlots()
+    elseif event == "UPDATE_INVENTORY_DURABILITY" then
+        GV.UpdateAllSlots()
     end
 end)
 
--- Register initial events
-GearVitals.frame:RegisterEvent("ADDON_LOADED")
-GearVitals.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
--- Slash command to toggle the addon
+-- Slash commands
 SLASH_GEARVITALS1 = "/gearvitals"
 SLASH_GEARVITALS2 = "/gv"
 
 SlashCmdList["GEARVITALS"] = function(msg)
-    if GearVitals_Settings.enabled then
-        GearVitals_Settings.enabled = false
-        HideAllDisplays()
-        print("|cff00ff00GearVitals:|r Disabled")
+    msg = strtrim(msg):lower()
+    if msg == "toggle" then
+        GearVitals_Settings.enabled = not GearVitals_Settings.enabled
+        if GearVitals_Settings.enabled then
+            GV.UpdateAllSlots()
+            print("|cff00ff00GearVitals:|r Enabled")
+        else
+            GV.HideAllOverlays()
+            print("|cff00ff00GearVitals:|r Disabled")
+        end
+    elseif msg == "help" then
+        print("|cff00ff00GearVitals 3.0 Commands:|r")
+        print("  /gv - Open settings panel")
+        print("  /gv toggle - Enable/disable overlays")
+        print("  /gv help - Show this help")
     else
-        GearVitals_Settings.enabled = true
-        UpdateAllSlots()
-        print("|cff00ff00GearVitals:|r Enabled")
+        GV.ToggleSettings()
     end
 end

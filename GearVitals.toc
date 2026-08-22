@@ -1,8 +1,11 @@
-## Interface: 120001
+## Interface: 120100
 ## Title: GearVitals
 ## Author: datalogik
-## Version: 1.0.0
-## Notes: Displays item level and durability on character equipment slots
+## Version: 3.0.0
+## Notes: Customizable gear slot overlays with 4x4 grid - shows ilvl, durability, sockets, enchants, and more
 ## SavedVariables: GearVitals_Settings
 
+Constants.lua
+Overlay.lua
+Settings.lua
 GearVitals.lua
