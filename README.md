@@ -17,6 +17,18 @@ Open your character panel to see item levels and durability on each slot.
 
 Type `/gv` or `/gearvitals` to toggle the display on or off.
 
+## API for other addons
+
+GearVitals exposes a global `GearVitals` table so any addon can put the same overlays on its own equipment buttons. Add `## OptionalDeps: GearVitals` to your TOC, then:
+
+```lua
+if GearVitals then
+    GearVitals.AttachSlot(myButton, INVSLOT_HEAD, { infoPosition = "right", infoOffset = 4 })
+end
+```
+
+Overlays size themselves from the button, refresh automatically on equipment and durability changes, and hide when the button is not visible. See `API.lua` for the full list of functions and `GV.AttachSlot` in `Overlay.lua` for the option fields.
+
 ## Installation
 
 Copy the `GearVitals` folder into your `World of Warcraft/_retail_/Interface/AddOns/` directory.

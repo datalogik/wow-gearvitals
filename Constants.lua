@@ -275,21 +275,24 @@ function GV.GetSpanBounds(cells)
     return minRow, maxRow, minCol, maxCol
 end
 
--- Calculate center point and size for a span
-function GV.GetSpanGeometry(cells)
+-- Calculate center point and size for a span. cellSize defaults to the
+-- 10px cells the layouts were designed around; pass the real cell size for
+-- bigger buttons.
+function GV.GetSpanGeometry(cells, cellSize)
+    cellSize = cellSize or 10
     local minRow, maxRow, minCol, maxCol = GV.GetSpanBounds(cells)
 
     local centerRow = (minRow + maxRow) / 2
     local centerCol = (minCol + maxCol) / 2
 
-    local width = (maxCol - minCol + 1) * 10
-    local height = (maxRow - minRow + 1) * 10
+    local width = (maxCol - minCol + 1) * cellSize
+    local height = (maxRow - minRow + 1) * cellSize
 
-    -- Convert center to offset from TOPLEFT with 1px padding to prevent overlap
-    local xOff = (centerCol - 0.5) * 10
-    local yOff = -(centerRow - 0.5) * 10
+    -- Convert center to offset from TOPLEFT
+    local xOff = (centerCol - 0.5) * cellSize
+    local yOff = -(centerRow - 0.5) * cellSize
 
-    -- Reduce effective width/height by 2px (1px padding on each side)
+    -- 1px padding on each side to prevent neighbouring spans overlapping
     width = math.max(8, width - 2)
     height = math.max(8, height - 2)
 

@@ -28,14 +28,8 @@ local function SaveSettings()
     GearVitals_Settings = GV.DeepCopy(stagingSettings)
     GV.UpdateAllSlots()
 
-    -- Update external info toggle button text
-    local btn = _G["GearVitalsExternalInfoToggle"]
-    if btn then
-        if GearVitals_Settings.externalInfo and GearVitals_Settings.externalInfo.enabled then
-            btn:SetText("Extra Info: On")
-        else
-            btn:SetText("Extra Info: Off")
-        end
+    if GV.RefreshBlizzardToggle then
+        GV.RefreshBlizzardToggle()
     end
 
     print("|cff00ff00GearVitals:|r Settings saved")

@@ -1,11 +1,14 @@
 ## Interface: 120100
 ## Title: GearVitals
 ## Author: datalogik
-## Version: 3.0.0
-## Notes: Customizable gear slot overlays with 4x4 grid - shows ilvl, durability, sockets, enchants, and more
+## Version: 4.0.0
+## Notes: Customizable gear slot overlays with 4x4 grid - shows ilvl, durability, sockets, enchants, and more. Exposes an API for other addons.
 ## SavedVariables: GearVitals_Settings
 
 Constants.lua
+Data.lua
 Overlay.lua
+API.lua
+BlizzardCharacterFrame.lua
 Settings.lua
 GearVitals.lua
